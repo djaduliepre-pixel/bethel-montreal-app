@@ -6923,6 +6923,8 @@ const MOIS_FR = {
   'janvier': '01', 'février': '02', 'fevrier': '02', 'mars': '03', 'avril': '04',
   'mai': '05', 'juin': '06', 'juillet': '07', 'août': '08', 'aout': '08',
   'septembre': '09', 'octobre': '10', 'novembre': '11', 'décembre': '12', 'decembre': '12',
+  // Créole haïtien
+  'janvye': '01', 'fevriye': '02', 'mas': '03', 'avril ': '04', 'me': '05', 'jen': '06', 'jiyè': '07', 'jiyet': '07', 'dawou': '08', 'septanm': '09', 'oktòb': '10', 'oktob': '10', 'novanm': '11', 'desanm': '12',
 };
 
 function extraireVraieDateDevotion(corps, dateEnvoiRepli) {
@@ -6930,7 +6932,7 @@ function extraireVraieDateDevotion(corps, dateEnvoiRepli) {
   // 01/08/2026, 1-8-26, 2026-08-01, 1er août 2026, 27 juin (sans année -> année d'envoi).
   const anEnvoi = parseInt((dateEnvoiRepli || "").slice(0, 4), 10) || new Date().getFullYear();
   const sansAccent = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-  const MOIS_ABR = { janv: "01", jan: "01", fev: "02", mars: "03", avr: "04", mai: "05", juin: "06", juil: "07", aout: "08", sept: "09", sep: "09", oct: "10", nov: "11", dec: "12" };
+  const MOIS_ABR = { janvye: "01", fevriye: "02", jiyet: "07", jiye: "07", dawou: "08", septanm: "09", oktob: "10", novanm: "11", desanm: "12", janv: "01", jan: "01", fev: "02", mars: "03", avr: "04", mai: "05", juin: "06", juil: "07", aout: "08", sept: "09", sep: "09", oct: "10", nov: "11", dec: "12" };
   const valide = (an, mo, j) => {
     const a = parseInt(an, 10), m = parseInt(mo, 10), d = parseInt(j, 10);
     if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
@@ -6944,11 +6946,21 @@ function extraireVraieDateDevotion(corps, dateEnvoiRepli) {
     if (m) { const r = valide(m[1], m[2], m[3]); if (r) return r; }
     m = t.match(/(\d{1,2})\s*[-\/.]\s*(\d{1,2})\s*[-\/.]\s*(\d{4}|\d{2})(?!\d)/);
     if (m) { const an = m[3].length === 2 ? "20" + m[3] : m[3]; const r = valide(an, m[2], m[1]); if (r) return r; }
-    const re = /(\d{1,2})\s*(?:er|eme|e)?[\s:.\-]+([a-z]{3,9})\.?\s*(\d{4})?/g;
+    // Format anglais : « June 17th, 2026 »
+    const EN = { january: '01', february: '02', march: '03', april: '04', may: '05', june: '06', july: '07', august: '08', september: '09', october: '10', november: '11', december: '12' };
+    const mEn = t.match(/\b(january|february|march|april|may|june|july|august|september|october|november|december)\.?,?\s*(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})(?!\d)/);
+    if (mEn) { const r = valide(mEn[3], EN[mEn[1]], mEn[2]); if (r) return r; }
+    const re = /(\d{1,2})\s*(?:er|eme|e)?[\s:.\-]+([a-z]{3,9})\.?\s*(\d{4,5})?/g;
     while ((m = re.exec(t)) !== null) {
       const nom = m[2];
       const mo = MOIS_FR[nom] || MOIS_ABR[nom] || MOIS_FR[Object.keys(MOIS_FR).find((k) => sansAccent(k) === nom) || ""];
-      if (mo) { const r = valide(m[3] || anEnvoi, mo, m[1]); if (r) return r; }
+      if (mo) {
+        // Année tapée de travers (2025, 22026…) : on retient l'année d'envoi, sauf décembre posté en janvier
+        let an = parseInt(m[3] || anEnvoi, 10);
+        const moisEnvoi = parseInt((dateEnvoiRepli || "").slice(5, 7), 10) || 0;
+        if (an !== anEnvoi && !(an === anEnvoi - 1 && parseInt(mo, 10) >= 11 && moisEnvoi <= 2)) an = anEnvoi;
+        const r = valide(an, mo, m[1]); if (r) return r;
+      }
     }
     return null;
   }
@@ -7062,7 +7074,9 @@ function analyserTexteWhatsApp(texte, membres = []) {
     // Les emojis et caractères invisibles sont remplacés par un espace (ils collent parfois aux mots)
     const corps = texte.slice(debut, fin).replace(/[\p{Extended_Pictographic}\uFE0F\u200d\u200e\u200f\u2060\u20e3]/gu, " ").trim();
     // Message de dévotion : mot "dévotion", ou structure typique (Date + Nom/Prénom, Saint-Esprit, passage clé, verset)
-    const estDevotion = /d[ée]votion/i.test(corps)
+    const estDevotion = /d[ée]votion|d[ée]vosyon/i.test(corps)
+      // Créole / anglais : « VÈSÈ KLE », « Labib nan yon lane », « Key verse », « Text of study », « Siyati »
+      || /v[èe]s[èe]\s+kle|labib\s+nan|key\s+verse|text\s+of\s+study|siyati/i.test(corps)
       || (/(^|\n|\*)\s*Date\s*\*?\s*:/i.test(corps) && /(Pr[ée]nom|(?<![A-Za-zÀ-ÿ])Nom)\s*\*?\s*:/i.test(corps))
       || /saint[\s-]*esprit/i.test(corps) || /passage\s+cl[ée]/i.test(corps) || /\bverset\b/i.test(corps)
       // Modèle « Que dit la Parole ? / Que cela signifie ? / Que dois-je faire aujourd'hui ? / Prière »
