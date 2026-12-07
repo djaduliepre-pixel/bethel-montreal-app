@@ -7662,6 +7662,7 @@ function DevotionsView() {
   const [loading, setLoading] = useState(true);
   const [roleOuvert, setRoleOuvert] = useState(null);
   const [personneOuverte, setPersonneOuverte] = useState(null);
+  const [recherche, setRecherche] = useState("");
 
   async function recharger() {
     setLoading(true);
@@ -7758,6 +7759,18 @@ function DevotionsView() {
     return { jours: liste, parJourParMembre: map, scoreParMembre: scores };
   }, [devotions, members, dateDebut, dateFin]);
 
+  // Recherche d'une personne parmi tous les membres actifs (insensible aux accents, ordre des mots libre, début de mot accepté)
+  const resultatsRecherche = useMemo(() => {
+    const q = normaliseNom(recherche).split(/\s+/).filter(Boolean);
+    if (q.length === 0) return [];
+    const trouves = members.filter((m) => {
+      const mots = normaliseNom(`${m.first_name || ""} ${m.last_name || ""}`).split(/\s+/).filter(Boolean);
+      return q.every((t) => mots.some((w) => w.startsWith(t) || (t.length >= 3 && w.includes(t))));
+    });
+    trouves.sort((a, b) => `${a.first_name} ${a.last_name}`.localeCompare(`${b.first_name} ${b.last_name}`));
+    return trouves;
+  }, [recherche, members]);
+
   const ORDRE_ROLES = ['Bethel Leader', 'Ananias', 'Overseer', 'Ministre Ordonné', 'Assistant Pasteur', 'Pasteur', 'Membre'];
   const rolesTries = Object.keys(parRole).sort((a, b) => {
     const ia = ORDRE_ROLES.indexOf(a); const ib = ORDRE_ROLES.indexOf(b);
@@ -7783,6 +7796,49 @@ function DevotionsView() {
         <ImportDevotionsPanel onImported={recharger} membres={members} />
         <ExportSheetPanel />
         <AddDevotionManualPanel onAdded={recharger} />
+      </div>
+
+      <div style={{ marginBottom: "18px" }}>
+        <input
+          type="search" value={recherche} onChange={(e) => setRecherche(e.target.value)}
+          placeholder={`🔍 Rechercher une personne (prénom ou nom)… ${members.length ? `${members.length} membres` : ""}`}
+          style={{
+            width: "100%", boxSizing: "border-box", padding: "11px 14px", fontSize: "14px",
+            border: "1px solid var(--border)", borderRadius: "8px", background: "var(--surface)",
+            color: "var(--ink)", fontFamily: "var(--font-body)",
+          }}
+        />
+        {recherche.trim() && (
+          <div style={{ marginTop: "8px", border: "1px solid var(--border)", borderRadius: "8px", background: "var(--surface)", maxHeight: "360px", overflowY: "auto" }}>
+            {resultatsRecherche.length === 0 ? (
+              <div style={{ padding: "12px 14px", fontSize: "13px", color: "var(--ink-muted)" }}>Aucune personne trouvée pour « {recherche} ».</div>
+            ) : (
+              <>
+                <div style={{ padding: "8px 14px", fontSize: "11.5px", color: "var(--ink-muted)", borderBottom: "1px solid var(--border)" }}>
+                  {resultatsRecherche.length} résultat(s){resultatsRecherche.length > 40 ? " — affine ta recherche" : ""} · clique sur un nom pour voir ses dévotions
+                </div>
+                {resultatsRecherche.slice(0, 40).map((m) => {
+                  const score = scoreParMembre[m.member_id] || 0;
+                  return (
+                    <button key={m.member_id} onClick={() => setPersonneOuverte(m)} style={{
+                      display: "flex", width: "100%", justifyContent: "space-between", alignItems: "center", gap: "10px",
+                      padding: "9px 14px", fontSize: "13px", background: "none", border: "none",
+                      borderBottom: "1px solid var(--border)", cursor: "pointer", textAlign: "left", fontFamily: "var(--font-body)",
+                    }}>
+                      <span style={{ color: "var(--ink)", fontWeight: 600 }}>
+                        {m.first_name} {m.last_name}
+                        <span style={{ color: "var(--ink-muted)", fontWeight: 400 }}> · {m.role || "Membre"}</span>
+                      </span>
+                      <span style={{ color: "var(--ink-muted)", fontSize: "12px", whiteSpace: "nowrap" }}>
+                        {m.phone || "pas de téléphone"} · <b style={{ color: score === 0 ? "var(--brick)" : "var(--teal)" }}>{score}/{jours.length} j</b>
+                      </span>
+                    </button>
+                  );
+                })}
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       <div style={{ display: "flex", gap: "10px", alignItems: "center", marginBottom: "20px", flexWrap: "wrap" }}>
